@@ -551,3 +551,37 @@ textarea::placeholder {
     overflow: auto;
   }
 }
+.aim {
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+  color: var(--tone);
+  filter: drop-shadow(0 1px 3px black);
+}
+.aim::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  background: #1a0917;
+}
+.aim i {
+  display: block;
+  width: var(--span);
+  position: absolute;
+  transform-origin: left center;
+  transform: rotate(var(--turn));
+  border-top: 1px dashed currentColor;
+}
+.aim i::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -4px;
+  width: 6px;
+  height: 6px;
+  border-top: 2px solid;
+  border-right: 2px solid;
+  transform: rotate(45deg);
+}

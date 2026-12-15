@@ -320,7 +320,11 @@ function* geometry(kind) {
   geo.setAttribute('phase', new T.InstancedBufferAttribute(phase, 1))
   return geo
 }
+const maxTouches = 16
 const vertexShader = `
+uniform int activeCount;
+uniform vec4 paths[${maxTouches}];
+uniform float elapsed[${maxTouches}];
 attribute vec3 bud,flower,tint,direction;
 attribute vec4 info;
 attribute float phase;
@@ -341,6 +345,12 @@ void main(){
  float rise=smoothstep(1.4,5.1,age);
  float visibility=1.;
  float size=.23+.77*smoothstep(.1,4.8,age);
+ // The falling words already have a trajectory. Skip the initial fly-in
+ // while they grow back into the bud.
+ if(effect==4. && burst>1.55 && burst<14.){
+   gather=1.;
+   loose=0.;
+ }
  float flash=sin(open*3.14159);
  float glint=0.;
  vec3 p=mix(bud*size,flower,open);
@@ -388,7 +398,7 @@ void main(){
    p+=vec3(.22*sin(growth*5.40354)*sin(3.14159*growth),3.6*(growth-1.),.12*sin(growth*3.14159));
    p.x+=.041*sin(clock*1.5)*flower.y*open;
  }
- if(visibility<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
+ if(visibility<.001 && !(effect==4. && burst<10.6)){gl_Position=vec4(2.,2.,2.,1.);return;}
  float orbit=az+loose*2.9+clock*.12;
  float radius=(3.+4.*fract(id*.618))*loose;
  float h=fract(id*.713)-.5;
@@ -407,43 +417,124 @@ void main(){
  vec2 delta=(screen-mouse)*pixel;
  float hover=1.-smoothstep(0.,.28,length(delta));
  vec2 ray=(screen-origin)*pixel;
- float front=length(ray)-burst*1.52;
- float wave=(1.-smoothstep(0.,.33,abs(front)))*(1.-smoothstep(.2,1.44,burst));
+ float wave=0.;
  mv.xy+=(delta*hover+vec2(-delta.y,delta.x)*hover*.7)*.96;
- if(burst<3.){
-   float d=length(ray);
-   float scale=max(.01,-mv.z)/projectionMatrix[1][1];
-   float local=1.-smoothstep(.12,.98,d);
-   float t=burst-.28*d;
-   float envelope=smoothstep(0.,.4,t)*(1.-smoothstep(.42,1.85,t));
-   if(effect==0.){
-     mv.xy+=wave*(ray/(.09+d)*.39+vec2(cos(az),sin(az))*.28);
-   }else if(effect==1.){
-     wave=local*envelope;
-     float spin=wave*(4.6+seed*.48);
-     mv.xy+=scale*(mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*ray-ray);
-   }else if(effect==2.){
-     wave=local*envelope;
-     float pull=.9*wave-.23*local*sin(max(0.,t-1.48)*6.)*(1.-smoothstep(1.48,2.54,t));
-     mv.xy-=ray*scale*pull;
-   }else if(effect==3.){
-     float travel=burst-.55*(ray.x+1.);
-     wave=smoothstep(0.,.43,travel)*(1.-smoothstep(.43,1.55,travel));
-     mv.xy+=scale*wave*vec2(.23+.14*seed,.15*sin(6.*ray.x+travel*4.)+.075*sin(az));
-   }else{
-     // A subset of the flower's own words traces a floating heart.
-     wave=0.;
-     if(seed<.065 && id<${petals}.){
-       float k=burst-seed*4.;
-       wave=smoothstep(0.,.63,k)*(1.-smoothstep(1.4,2.56,k));
-       float s=sin(az);
-       vec2 heart=vec2(16.*s*s*s,13.*cos(az)-5.*cos(2.*az)-2.*cos(3.*az)-cos(4.*az));
-       vec2 dest=heart*(.014+.006*seed/.065)*min(aspect,1.)+vec2(0.,k*.16);
-       mv.xy+=scale*wave*(dest-ray);
-       mv.xyz*=1.-wave*.72;
+ if(activeCount>0){
+   float units=max(.01,-mv.z)/projectionMatrix[1][1];
+   vec2 shift=vec2(0.);
+   float weight=0.;
+   for(int i=0;i<${maxTouches};i++){
+     if(i>=activeCount)break;
+     vec2 offset=(screen-paths[i].xy)*pixel;
+     float t=elapsed[i];
+     if(effect==0.){
+       float d=length(offset);
+       float front=d-t*1.52;
+       float ring=(1.-smoothstep(.0,.29,abs(front)))*smoothstep(0.,.075,t)*(1.-smoothstep(.36,1.62,t));
+       shift+=ring*(offset/(.09+d)*.145+vec2(cos(az),sin(az))*.077);
+       wave=max(wave,ring);
+     }else if(effect==1.){
+       // Compose the vortices in click order, each with its own clock.
+       offset+=shift;
+       float dist=length(offset);
+       float k=t-.30*dist;
+       float field=1.-smoothstep(.04,.88,dist);
+       float amplitude=smoothstep(0.,.92,k)*(1.-smoothstep(1.04,2.65,k));
+       float spin=amplitude*field*(4.35+.22*seed);
+       shift+=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*offset-offset;
+       wave=max(wave,amplitude*field);
+     }else if(effect==2.){
+       // Delay distant words and let each field release with a damped rebound.
+       float dist=length(offset);
+       float k=t-.38*dist-.09*seed;
+       float field=1.-smoothstep(.13,.94,dist);
+       float attack=smoothstep(0.,.68,k);
+       float relax=smoothstep(1.02,1.96,k);
+       float rebound=max(0.,k-1.96);
+       float spring=.115*sin(8.5*rebound)*exp(-2.4*rebound)
+                    *(1.-smoothstep(.72,1.22,rebound));
+       float pull=attack*(1.-relax)*(.86+.055*sin(az)-.04*cos(6.*k))-spring;
+       float influence=field*field*smoothstep(0.,.35,k)*(1.-smoothstep(1.38,3.18,k))
+                       /(.045+dist*dist);
+       vec2 tangent=vec2(-offset.y,offset.x);
+       shift+=influence*field*(-offset*pull+tangent*.19*sin(3.14159*(attack+relax)));
+       weight+=influence;
+       wave=max(wave,field*attack*(1.-relax));
+     }else{
+       vec2 pathVector=(paths[i].zw-paths[i].xy)*pixel;
+       float span=max(.001,length(pathVector));
+       vec2 axis=pathVector/span;
+       vec2 normal=vec2(-axis.y,axis.x);
+       float progress=clamp(t/(.48+.82*span),0.,1.);
+       float along=dot(offset,axis)-progress*span;
+       float across=dot(offset,normal);
+       float gust=(1.-smoothstep(.02,.48,length(vec2(along*.85,across))))
+                  *smoothstep(0.,.13,progress)*(1.-smoothstep(.82,1.,progress));
+       shift+=gust*(axis*(.22+.12*seed)+normal*(.1*sin(10.*along-5.*t)+.04*sin(az)));
+       wave=max(wave,gust);
      }
    }
- }else wave=0.;
+   if(effect==2.)shift/=(.18+weight);
+   mv.xy+=units*shift;
+ }
+ float tumble=0.;
+ float rain=0.;
+ float trace=0.;
+ float ribbon=0.;
+ if(effect==4. && burst<10.6){
+   // Draw every instance toward the touch, then open the heart and release.
+   float k=burst-.29*seed;
+   float suction=smoothstep(0.,1.05,k);
+   float unfold=smoothstep(.48,1.75,k);
+   // Slide the lettering around nested contours without scaling the heart.
+   // Ease to a stop before computing the fall from each final position.
+   float layer=sqrt(seed);
+   float flow=smoothstep(.72,3.25,burst);
+   float a=az+flow*(2.4-1.48*layer+.18*sin(layer*25.));
+   float s=sin(a);
+   vec2 outline=vec2(16.*s*s*s,13.*cos(a)-5.*cos(2.*a)-2.*cos(3.*a)-cos(4.*a)+2.)/16.;
+   float radius=.59*min(aspect,1.);
+   vec2 center=clamp(origin*pixel,-pixel+radius+.045,pixel-radius-.045);
+   float along=1.-acos(clamp(cos(a),-1.,1.))/3.14159;
+   float sweep=(burst-1.85)*.82;
+   trace=(1.-smoothstep(.0,.16,abs(along-sweep+.19*(1.-layer))))*smoothstep(.34,1.,layer);
+   ribbon=sin(layer*34.-a*2.+flow*3.);
+   vec2 tangent=vec2(48.*s*s*cos(a),-13.*s+10.*sin(2.*a)+6.*sin(3.*a)+4.*sin(4.*a));
+   float slant=atan(tangent.y,tangent.x+.0001);
+   if(abs(slant)>1.5708)slant-=sign(slant)*3.14159;
+   float mass=fract(seed*71.37+info.w*29.03);
+   float jitter=fract(seed*303.19+info.w*89.1);
+   float strand=fract(id*.61803399);
+   vec2 heart=outline*layer;
+   vec2 point=mix(origin*pixel,center,unfold)+heart*radius*unfold;
+   // A fracture travels up the heart, releasing narrow streams of letters.
+   float start=3.08+.66*(heart.y+1.)+.21*sin(11.*heart.x)+.55*jitter;
+   float t=max(0.,burst-start);
+   float gravity=1.82+mass*1.38;
+   point.y+=t*(.11*(strand-.5)-.5*gravity*t);
+   point.x+=min(aspect,1.)*(.15*heart.x*t+.16*(strand-.5)*t
+              +.044*sin(t*5.+az)*smoothstep(0.,.38,t));
+   bool green=id>=${petals}. && id<${leafEnd}.;
+   float launch=green ? 6.53+1.65*info.x+.19*info.y : 7.07+1.24*mass+.41*info.y;
+   float lift=smoothstep(0.,green?.87:1.38,burst-launch);
+   wave=suction*(1.-lift);
+   rain=smoothstep(.0,.42,t)*(1.-lift);
+   tumble=slant*unfold*(1.-smoothstep(0.,.48,t))*.85
+          +(strand-.5)*t*2.7*(1.-smoothstep(.7,1.6,t))*(1.-lift);
+   // Switch to the rising path only below the frame.
+   if(point.y< -1.12 && t>.0){
+     point=vec2((strand-.5)*min(aspect,1.)*.74,-1.15);
+   }
+   float z=max(1.,viewDistance);
+   float unit=z/projectionMatrix[1][1];
+   vec3 destination=vec3(point*unit,-z);
+   mv.xyz=mix(mv.xyz,destination,wave);
+   mv.xy+=vec2(-ray.y,ray.x)/(1.+length(ray))*z*.14*sin(suction*3.14159);
+   float arc=sin(3.14159*lift);
+   float turn=6.28319*floor(6.*strand)/6.+lift*4.;
+   mv.xy+=vec2(cos(turn)*min(1.,aspect),.25*sin(turn))*arc*(green?.09:.35)*unit;
+   visibility=max(visibility,wave);
+ }
  float rot=gather*(.09*sin(az*2.)+.15*atan(p.x,abs(p.z)+.1));
  vec2 flow=(modelViewMatrix*vec4(direction,0.)).xy;
  float angle=atan(flow.y,flow.x+.00001);
@@ -451,6 +542,7 @@ void main(){
  rot=mix(rot,angle,open*gather*.93);
  if(id>=${petals}. && id<${leafEnd}.)rot=angle*.78;
  rot*=smoothstep(.8,3.8,-mv.z);
+ if(effect==4.)rot=rot*(1.-wave)+tumble;
 
  vec2 q=position.xy*vec2(1.,.25)*( .098*max(0.,-mv.z)/max(.95,viewDistance));
  mv.xy+=mat2(cos(rot),sin(rot),-sin(rot),cos(rot))*q;
@@ -464,7 +556,7 @@ void main(){
    rgb=mix(ink*min(1.,level*1.85),vec3(1.),smoothstep(.49,.91,level));
  }
  rgb=mix(rgb,rgb*vec3(1.2,1.45,1.36),flash+hover+wave+.78*glint);
- if(effect==4.)rgb=mix(rgb,vec3(1.,.67,.79),wave);
+
  float depth=smoothstep(-1.25,1.22,mv.z+length(cameraPosition-vec3(0.,-3.312*(1.-rise),0.)));
  if(id>=${petals}. && id<${leafEnd}.)depth=mix(depth,.6,smoothstep(.0,1.,-p.y));
  float alpha=mix(.0,1.,smoothstep(.0,.7,age+0.3-seed*.9));
@@ -473,8 +565,18 @@ void main(){
  if(kind==1. && id<${petals}.)alpha*=.67+.32*info.y;
  if(id>=${petals}. && id<${leafEnd}.)alpha*=mix(1.,.42+.58*smoothstep(.0,1.25,-p.y),open*smoothstep(2.,6.,-mv.z));
 
- alpha=max(alpha,wave*.72*visibility)*smoothstep(.12,.6,-mv.z);
- dye=vec4(rgb*(1.+.12*sparkle+.12*flash+hover*.24+wave*.45),alpha);
+ alpha=max(alpha,wave*(.72-.38*rain)*visibility)*smoothstep(.12,.6,-mv.z);
+ rgb*=1.+.12*sparkle+.12*flash+hover*.24+wave*.45;
+ if(effect==4. && wave>0.){
+   vec3 ruby=mix(vec3(.39,.012,.085),vec3(.98,.15,.32),.22+.78*seed);
+   ruby*=.8+.17*ribbon;
+   ruby=mix(ruby,vec3(1.,.26,.38),trace);
+   rgb=mix(rgb,ruby,wave);
+   alpha=mix(alpha,.58-.33*rain,wave);
+   // Thin out the curtain while it falls so individual words remain visible.
+   alpha*=1.-rain*.94*smoothstep(.035,.15,fract(id*.38719));
+ }
+ dye=vec4(rgb,alpha);
 }`
 const fragmentShader = `
 uniform sampler2D sheet;
@@ -486,7 +588,7 @@ void main(){
  gl_FragColor=vec4(dye.rgb,dye.a*min(1.,a*2.15));
 }`
 
-export function garden(el, api, update) {
+export function garden(el, api, update, guide) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(42, 1, 0.035, 80)
   const renderer = new T.WebGLRenderer({ alpha: true, powerPreference: 'high-performance' })
@@ -505,7 +607,10 @@ export function garden(el, api, update) {
     ink: { value: new T.Color(-1, -1, -1) },
     viewDistance: { value: 7 },
     kind: { value: 1 },
-    burst: { value: 3 },
+    burst: { value: 99 },
+    activeCount: { value: 0 },
+    paths: { value: Array.from({length:maxTouches},()=>new T.Vector4()) },
+    elapsed: { value: new Float32Array(maxTouches) },
     origin: { value: new T.Vector2() },
     wind: { value: 0 },
     aspect: { value: 1 },
@@ -572,31 +677,77 @@ export function garden(el, api, update) {
     const b = el.getBoundingClientRect()
     target.set(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2)
   }
+  let anchor=null
+  const fields=[]
+  const taps=new Map()
+  function clearAim(){
+    anchor=null
+    guide.hidden=true
+  }
+  function aim(point){
+    const x=(point.x-anchor.x)*el.clientWidth/2
+    const y=(anchor.y-point.y)*el.clientHeight/2
+    guide.style.setProperty('--span',Math.hypot(x,y)+'px')
+    guide.style.setProperty('--turn',Math.atan2(y,x)+'rad')
+  }
+  function trigger(point){
+    const mode=uniforms.effect.value
+    if(mode===3 && !anchor){
+      anchor=point.clone()
+      guide.style.left=(anchor.x+1)*50+'%'
+      guide.style.top=(1-anchor.y)*50+'%'
+      guide.hidden=false
+      aim(point)
+      return
+    }
+    if(mode<=3){
+      const start=anchor||point
+      const span=Math.hypot((point.x-start.x)*camera.aspect,point.y-start.y)
+      if(mode===3 && span<.025){clearAim();return}
+      fields.push({path:new T.Vector4(start.x,start.y,point.x,point.y),t:0,
+        duration:mode===0?1.62:mode===1?3:mode===2?3.7:.48+.82*span})
+      if(fields.length>maxTouches)fields.shift()
+      clearAim()
+    }else{
+      uniforms.origin.value.copy(point)
+      uniforms.burst.value=0
+    }
+  }
+  function clearEffects(){
+    fields.length=0
+    uniforms.activeCount.value=0
+    uniforms.burst.value=99
+    clearAim()
+  }
   el.onpointerdown = (e) => {
     locate(e)
+    taps.set(e.pointerId,{x:e.clientX,y:e.clientY,t:performance.now()})
     press = e.isPrimary
       ? { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }
       : null
   }
   el.onpointermove = (e) => {
     locate(e)
+    if(anchor)aim(target)
+    const tap=taps.get(e.pointerId)
+    if(tap && Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>7)taps.clear()
     if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7) {
       press = null
       auto = false
     }
   }
   el.onpointerup = (e) => {
-    if (press?.id === e.pointerId) {
-      if (performance.now() - press.t < 280) {
-        uniforms.origin.value.copy(target)
-        uniforms.burst.value = 0
-      }
-    } else if (manual) auto = false
+    locate(e)
+    const tap=taps.get(e.pointerId)
+    taps.delete(e.pointerId)
+    if(tap && performance.now()-tap.t<280)trigger(target)
+    else if(!tap && manual)auto=false
     press = null
     manual = false
     if (e.pointerType !== 'mouse') target.set(5, 5)
   }
   el.onpointercancel = () => {
+    taps.clear()
     press = null
     manual = false
   }
@@ -607,10 +758,10 @@ export function garden(el, api, update) {
   }
   api.current = {
     effect(i) {
+      clearEffects()
       uniforms.effect.value = i
-      uniforms.origin.value.set(0, 0)
-      uniforms.burst.value = 0
     },
+    cancelAim: clearAim,
     message(text) {
       const next = atlas(text)
       uniforms.sheet.value.dispose()
@@ -628,7 +779,7 @@ export function garden(el, api, update) {
       auto = playing = true
       report = -1
       uniforms.wind.value = 0
-      uniforms.burst.value = 3
+      clearEffects()
     },
     reset() {
       manual = false
@@ -645,6 +796,7 @@ export function garden(el, api, update) {
       playing = v
     },
     seek(t) {
+      clearEffects()
       age = t
       report = -1
     },
@@ -670,15 +822,31 @@ export function garden(el, api, update) {
     }
     const kind = uniforms.kind.value
     uniforms.clock.value = clock
-    uniforms.age.value = age
     uniforms.burst.value += dt
+    const heartTime = uniforms.burst.value
+    const regrowing = uniforms.effect.value === 4 && heartTime > 1.55 && heartTime < 14.4
+    const growthAge = heartTime < 10.15
+      ? 1.4 + Math.max(0, heartTime - 6.9) * .91
+      : 4.3575 + (heartTime - 10.15) * 1.36
+    const frameAge = regrowing ? Math.min(age, growthAge) : age
+    uniforms.age.value = frameAge
+    for(let i=fields.length-1;i>=0;i--){
+      const f=fields[i]
+      f.t+=dt
+      if(f.t>=f.duration)fields.splice(i,1)
+    }
+    uniforms.activeCount.value=fields.length
+    fields.forEach((f,i)=>{
+      uniforms.paths.value[i].copy(f.path)
+      uniforms.elapsed.value[i]=f.t
+    })
     const scatter = wind || (press && now - press.t > 280)
     uniforms.wind.value += ((scatter ? 1 : 0) - uniforms.wind.value) * (1 - Math.exp(-dt * 4.8))
     if (target.x > 2 || pointer.x > 2) pointer.copy(target)
     else pointer.lerp(target, 1 - Math.exp(-dt * 16))
-    const rise = ease((age - 1.4) / 3.7),
-      size = 0.23 + 0.77 * ease((age - 0.1) / 4.7)
-    const head = ease((age - 4.2) / [3.5, 4.55, 2.5, 3.7, 4.35][kind])
+    const rise = ease((frameAge - 1.4) / 3.7),
+      size = 0.23 + 0.77 * ease((frameAge - 0.1) / 4.7)
+    const head = ease((frameAge - 4.2) / [3.5, 4.55, 2.5, 3.7, 4.35][kind])
     const focus =
       -3.312 * (1 - rise) +
       [0.73, 0.49, 0.16, 0.32, 0.72][kind] * size * (1 - head) +
@@ -686,11 +854,11 @@ export function garden(el, api, update) {
     if (auto && !manual) {
       const angle = 0.22 + clock * [0.13, 0.21, -0.16, 0.18, 0.12][kind] + 0.62 * head
       const tilt = 0.09 + [0.59, 0.88, 1.02, 0.61, 0.36][kind] * head + 0.048 * sin(clock * 0.73)
-      const width = Math.max(1, (0.65 + 0.39 * ease((age - 4.15) / 2.65)) / camera.aspect)
+      const width = Math.max(1, (0.65 + 0.39 * ease((frameAge - 4.15) / 2.65)) / camera.aspect)
       const budDistance = [7.4, 6.9, 5.4, 6.2, 7.5][kind]
       const distance =
         (7.2 +
-          (budDistance - 7.2) * ease(age / 4.2) +
+          (budDistance - 7.2) * ease(frameAge / 4.2) +
           ([7.85, 7.65, 8.25, 7.8, 6.3][kind] - budDistance) * head) *
         width
       desired
@@ -710,9 +878,9 @@ export function garden(el, api, update) {
     controls.update()
     uniforms.viewDistance.value = controls.getDistance()
     renderer.render(scene, camera)
-    if (report !== Math.floor(age * 10)) {
-      report = Math.floor(age * 10)
-      update(age)
+    if (report !== Math.floor(frameAge * 10)) {
+      report = Math.floor(frameAge * 10)
+      update(frameAge)
     }
   })
   return () => {

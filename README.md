@@ -10,13 +10,15 @@ Choose **Lotus**, **Rose**, **Cosmos**, **Marigold**, or **Tulip**. Each opens d
 
 1. Open **Your words**, type a message of up to 280 characters, and select **Make it bloom**.
 2. Choose a petal color or keep the flower’s natural palette.
-3. Open the **Ripple** menu and select **Heart**. Tap the flower to lift a heart out of its petals.
+3. Open the **Ripple** menu and select **Heart**. Tap anywhere to draw the words into a heart. They flow along its curves, fall, then gather into a new bud.
 
 Your message stays in the current browser tab. Choose **Original phrases** to return to the multilingual collection.
 
 | Gesture | What happens |
 | --- | --- |
-| Tap or click | Trigger Ripple, Swirl, Magnet, Breeze, or Heart |
+| Tap with Ripple, Swirl, or Magnet | Tap several spots to overlap effects |
+| Tap twice with Breeze | Choose where the wind starts and where it blows |
+| Tap with Heart | Gather the words at the point you tapped |
 | Hold, then release | Scatter the words and let them settle back into place |
 | Drag | Orbit the flower |
 | Pinch or scroll | Zoom in or out |

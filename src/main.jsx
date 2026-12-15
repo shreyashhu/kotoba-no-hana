@@ -195,6 +195,7 @@ const effects = [
 ]
 function App() {
   const menu = useRef()
+  const guide = useRef()
   const [effect, select] = useState(0)
   const [label, Icon] = effects[effect]
   const host = useRef(),
@@ -217,7 +218,7 @@ function App() {
     dialog.current.close()
   }
   useEffect(() => {
-    const dispose = garden(host.current, api, setTime)
+    const dispose = garden(host.current, api, setTime, guide.current)
     function keys(e) {
       if (dialog.current.open || e.ctrlKey || e.metaKey) return
       if (e.key.toLowerCase() === 'r') {
@@ -225,6 +226,7 @@ function App() {
         play(true)
       }
       if (e.key === 'Escape') {
+        api.current.cancelAim()
         hide(false)
         show(false)
       }
@@ -254,7 +256,9 @@ function App() {
           : 'Bloom'
   return (
     <main className={clean ? 'clean' : ''} style={{ '--tone': tone }}>
-      <div ref={host} className="scene" />
+      <div ref={host} className="scene">
+        <div ref={guide} hidden className="aim" aria-hidden="true"><i /></div>
+      </div>
       <header>
         <div className="brand">
           <strong>言葉の花</strong>
@@ -418,7 +422,10 @@ function App() {
           </button>
         </section>
         <small>
-          Tap for <em>{label}</em>　·　Hold to scatter　·　Drag to orbit　·　Scroll or pinch to zoom
+          {effect === 3 ? 'Tap a start point, then a destination · Esc to cancel' :
+            effect === 2 ? 'Tap several spots to pull words toward each one' :
+            effect === 4 ? 'Tap anywhere to gather the flower into a heart' :
+            <>Tap for <em>{label}</em></>}　·　Hold to scatter　·　Drag to orbit　·　Scroll or pinch to zoom
         </small>
       </footer>
     </main>
