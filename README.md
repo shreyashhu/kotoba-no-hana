@@ -1,9 +1,52 @@
 # 言葉の花 · Kotoba no Hana
 
-66,000 instances of 32 multilingual love phrases form each of five flowers in Three.js. Each variety has its own bud, flight path, petal motion and camera framing.
+[**Open the garden ↗**](https://kotoba-no-hana.vercel.app/)
 
-Tap for a ripple, hold to scatter the words, drag to orbit and pinch or scroll to zoom. Use R to replay, or pause and scrub the ten-second bloom.
+Type a name, a wish, or a line from a letter. Watch the words gather into a bud, climb a stem, and unfold into a flower. Zoom in far enough and you can read the petals.
 
-Run npm ci followed by npm run dev. For Vercel, build with npm run build and serve dist.
+Choose **Lotus**, **Rose**, **Cosmos**, **Marigold**, or **Tulip**. Each opens differently. The rose unwinds from a tight spiral, while the marigold opens in ripples from the center.
 
-Inspired by [Siddhi Desai’s six-language tulip](https://github.com/siddhid02/6-Language-Tulip-Animation-Code) and [Arpita Tech AI’s typography flower](https://github.com/Argupta99/creative-code-reels/tree/main/love-words-flower).
+## Try it
+
+1. Open **Your words**, type a message of up to 280 characters, and select **Make it bloom**.
+2. Choose a petal color or keep the flower’s natural palette.
+3. Open the **Ripple** menu and select **Heart**. Tap the flower to lift a heart out of its petals.
+
+Your message stays in the current browser tab. Choose **Original phrases** to return to the multilingual collection.
+
+| Gesture | What happens |
+| --- | --- |
+| Tap or click | Trigger Ripple, Swirl, Magnet, Breeze, or Heart |
+| Hold, then release | Scatter the words and let them settle back into place |
+| Drag | Orbit the flower |
+| Pinch or scroll | Zoom in or out |
+| Drag the timeline | Pause on any stage of the bloom |
+| Press **R** | Replay the animation |
+| Press **Esc** | Close an open menu or bring the controls back |
+
+## How the flower is drawn
+
+Each flower uses 66,000 copies of text arranged in 3D. The default collection contains 32 phrases. The renderer draws the lettering onto a shared texture, then uses Three.js instancing to place it across the petals, stem, and leaves.
+
+The petal shapes are mathematical guides. Only the letters are visible. A vertex shader moves them from their initial flight paths into a closed bud and then to their final positions. The same shader handles the breeze, petal movement, and touch effects.
+
+- [Flower geometry and shaders](src/garden.js)
+- [Message editor and controls](src/main.jsx)
+- [Layout and styling](src/style.css)
+
+## Run locally
+
+Use Node.js 22.12 or newer and a browser with WebGL 2.
+
+```sh
+git clone https://github.com/shreyashhu/kotoba-no-hana.git
+cd kotoba-no-hana
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. To build the static site, run `npm run build`. The output goes to `dist/`. Use `npm run preview` to serve that build locally.
+
+## Inspiration
+
+[Arpita’s original text flower](https://github.com/Argupta99/creative-code-reels/tree/main/love-words-flower) by [@Argupta99](https://github.com/Argupta99) and [Siddhi Desai’s six-language tulip](https://github.com/siddhid02/6-Language-Tulip-Animation-Code) inspired this garden.
